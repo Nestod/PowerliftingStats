@@ -1,0 +1,6 @@
+.git
+.env
+node_modules
+vendor
+open.png
+open-640x360.png
