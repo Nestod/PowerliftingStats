@@ -17,101 +17,127 @@ use SergiX44\Nutgram\Telegram\Types\Keyboard\ReplyKeyboardMarkup;
 | категорія -> показ рекорду. Дані — лише перевірені (PowerliftingRecords),
 | для решти комбінацій показується "дані уточнюються".
 |
+| Мова інтерфейсу визначається по Telegram language_code користувача:
+| "uk" -> українська, усе інше -> англійська (підтримуються лише ці дві
+| локалі — lang/uk/bot.php, lang/en/bot.php).
+|
 */
 
-const NEWS_BUTTON = 'Новини паурліфтингу';
-const RECORDS_BUTTON = 'Рекорди паурліфтингу';
+const SUPPORTED_LOCALES = ['uk', 'en'];
 
-$mainKeyboard = ReplyKeyboardMarkup::make(resize_keyboard: true)
-    ->addRow(KeyboardButton::make(NEWS_BUTTON), KeyboardButton::make(RECORDS_BUTTON));
+function plLocale(Nutgram $bot): string
+{
+    $code = $bot->user()?->language_code ?? 'en';
+    $code = strtolower(substr($code, 0, 2));
 
-$bot->onCommand('start', function (Nutgram $bot) use ($mainKeyboard) {
-    $bot->sendMessage(
-        text: "Привіт! Обери, що цікавить:\n📰 Новини — останні встановлені рекорди\n🏆 Рекорди — пошук по федераціях/категоріях",
-        reply_markup: $mainKeyboard,
+    return in_array($code, SUPPORTED_LOCALES, true) ? $code : 'en';
+}
+
+function plMainKeyboard(string $locale): ReplyKeyboardMarkup
+{
+    return ReplyKeyboardMarkup::make(resize_keyboard: true)->addRow(
+        KeyboardButton::make(__('bot.button_news', [], $locale)),
+        KeyboardButton::make(__('bot.button_records', [], $locale)),
     );
-})->description('Почати роботу з ботом');
+}
 
-function plFederationKeyboard(): InlineKeyboardMarkup
+function plFederationKeyboard(string $locale): InlineKeyboardMarkup
 {
     $keyboard = InlineKeyboardMarkup::make();
-    foreach (PowerliftingRecords::federations() as $key => $label) {
+    foreach (PowerliftingRecords::federations($locale) as $key => $label) {
         $keyboard->addRow(InlineKeyboardButton::make($label, callback_data: "pl:fed:{$key}"));
     }
 
     return $keyboard;
 }
 
-// Кнопка "Новини паурліфтингу" -> список найсвіжіших чинних рекордів по всіх категоріях.
-$bot->onText(NEWS_BUTTON, function (Nutgram $bot) {
+$bot->onCommand('start', function (Nutgram $bot) {
+    $locale = plLocale($bot);
+    $bot->sendMessage(
+        text: __('bot.start_greeting', [], $locale),
+        reply_markup: plMainKeyboard($locale),
+    );
+})->description('Почати роботу з ботом / Start the bot');
+
+// Кнопка "Новини" (укр/англ) -> список найсвіжіших чинних рекордів по всіх категоріях.
+$newsPattern = preg_quote(__('bot.button_news', [], 'uk'), '/').'|'.preg_quote(__('bot.button_news', [], 'en'), '/');
+$bot->onText($newsPattern, function (Nutgram $bot) {
+    $locale = plLocale($bot);
     $news = PowerliftingRecords::latestNews(15);
 
     if ($news === []) {
-        $bot->sendMessage(text: 'Новин поки немає.');
+        $bot->sendMessage(text: __('bot.no_news', [], $locale));
 
         return;
     }
 
-    $lines = ['📰 <b>Останні рекорди паурліфтингу:</b>', ''];
+    $lines = [__('bot.news_title', [], $locale), ''];
     foreach ($news as $item) {
         $lines[] = sprintf(
-            '• %s: <b>%s кг</b> — %s (%s, %s, %s, до %s кг) — %s',
-            PowerliftingRecords::lifts()[$item['lift']],
+            '• %s: <b>%s %s</b> — %s (%s, %s, %s, %s) — %s',
+            PowerliftingRecords::lifts($locale)[$item['lift']],
             $item['weight_kg'],
+            __('bot.kg', [], $locale),
             $item['athlete'],
-            PowerliftingRecords::federations()[$item['federation']],
-            PowerliftingRecords::sexes()[$item['sex']],
-            PowerliftingRecords::ageGroups()[$item['ageGroup']],
-            $item['weightClass'],
+            PowerliftingRecords::federations($locale)[$item['federation']],
+            PowerliftingRecords::sexes($locale)[$item['sex']],
+            PowerliftingRecords::ageGroups($locale)[$item['ageGroup']],
+            __('bot.up_to_kg', ['wc' => $item['weightClass']], $locale),
             $item['date'],
         );
     }
     $bot->sendMessage(text: implode("\n", $lines), parse_mode: 'HTML');
 });
 
-// Кнопка "Рекорди паурліфтингу" -> вибір федерації.
-$bot->onText(RECORDS_BUTTON, function (Nutgram $bot) {
+// Кнопка "Рекорди" (укр/англ) -> вибір федерації.
+$recordsPattern = preg_quote(__('bot.button_records', [], 'uk'), '/').'|'.preg_quote(__('bot.button_records', [], 'en'), '/');
+$bot->onText($recordsPattern, function (Nutgram $bot) {
+    $locale = plLocale($bot);
     $bot->sendMessage(
-        text: '🏋️ Обери федерацію:',
-        reply_markup: plFederationKeyboard(),
+        text: __('bot.choose_federation', [], $locale),
+        reply_markup: plFederationKeyboard($locale),
     );
 });
 
 // Крок 2: федерація обрана -> вибір вправи
 $bot->onCallbackQueryData('pl:fed:{fed}', function (Nutgram $bot, string $fed) {
+    $locale = plLocale($bot);
     $keyboard = InlineKeyboardMarkup::make();
-    foreach (PowerliftingRecords::lifts() as $key => $label) {
+    foreach (PowerliftingRecords::lifts($locale) as $key => $label) {
         $keyboard->addRow(InlineKeyboardButton::make($label, callback_data: "pl:lift:{$fed}:{$key}"));
     }
-    $keyboard->addRow(InlineKeyboardButton::make('« Назад', callback_data: 'pl:back:fed'));
+    $keyboard->addRow(InlineKeyboardButton::make(__('bot.back', [], $locale), callback_data: 'pl:back:fed'));
 
     $bot->answerCallbackQuery();
     $bot->editMessageText(
-        text: '🏋️ '.PowerliftingRecords::federations()[$fed]."\n\nОбери вправу:",
+        text: '🏋️ '.PowerliftingRecords::federations($locale)[$fed]."\n\n".__('bot.choose_lift', [], $locale),
         reply_markup: $keyboard,
     );
 });
 
 // Крок 3: вправа обрана -> вибір статі
 $bot->onCallbackQueryData('pl:lift:{fed}:{lift}', function (Nutgram $bot, string $fed, string $lift) {
+    $locale = plLocale($bot);
     $keyboard = InlineKeyboardMarkup::make();
-    foreach (PowerliftingRecords::sexes() as $key => $label) {
+    foreach (PowerliftingRecords::sexes($locale) as $key => $label) {
         $keyboard->addRow(InlineKeyboardButton::make($label, callback_data: "pl:sex:{$fed}:{$lift}:{$key}"));
     }
-    $keyboard->addRow(InlineKeyboardButton::make('« Назад', callback_data: "pl:fed:{$fed}"));
+    $keyboard->addRow(InlineKeyboardButton::make(__('bot.back', [], $locale), callback_data: "pl:fed:{$fed}"));
 
     $bot->answerCallbackQuery();
     $bot->editMessageText(
-        text: '🏋️ '.PowerliftingRecords::federations()[$fed].' — '.PowerliftingRecords::lifts()[$lift]."\n\nОбери стать:",
+        text: '🏋️ '.PowerliftingRecords::federations($locale)[$fed].' — '.PowerliftingRecords::lifts($locale)[$lift]
+            ."\n\n".__('bot.choose_sex', [], $locale),
         reply_markup: $keyboard,
     );
 });
 
 // Крок 4: стать обрана -> вибір вікової групи
 $bot->onCallbackQueryData('pl:sex:{fed}:{lift}:{sex}', function (Nutgram $bot, string $fed, string $lift, string $sex) {
+    $locale = plLocale($bot);
     $keyboard = InlineKeyboardMarkup::make();
     $row = [];
-    foreach (PowerliftingRecords::ageGroups() as $key => $label) {
+    foreach (PowerliftingRecords::ageGroups($locale) as $key => $label) {
         $row[] = InlineKeyboardButton::make($label, callback_data: "pl:age:{$fed}:{$lift}:{$sex}:{$key}");
         if (count($row) === 2) {
             $keyboard->addRow(...$row);
@@ -121,18 +147,19 @@ $bot->onCallbackQueryData('pl:sex:{fed}:{lift}:{sex}', function (Nutgram $bot, s
     if ($row !== []) {
         $keyboard->addRow(...$row);
     }
-    $keyboard->addRow(InlineKeyboardButton::make('« Назад', callback_data: "pl:lift:{$fed}:{$lift}"));
+    $keyboard->addRow(InlineKeyboardButton::make(__('bot.back', [], $locale), callback_data: "pl:lift:{$fed}:{$lift}"));
 
     $bot->answerCallbackQuery();
     $bot->editMessageText(
-        text: '🏋️ '.PowerliftingRecords::federations()[$fed].' — '.PowerliftingRecords::lifts()[$lift]
-            .' — '.PowerliftingRecords::sexes()[$sex]."\n\nОбери вікову групу:",
+        text: '🏋️ '.PowerliftingRecords::federations($locale)[$fed].' — '.PowerliftingRecords::lifts($locale)[$lift]
+            .' — '.PowerliftingRecords::sexes($locale)[$sex]."\n\n".__('bot.choose_age', [], $locale),
         reply_markup: $keyboard,
     );
 });
 
 // Крок 5: вікова група обрана -> вибір вагової категорії
 $bot->onCallbackQueryData('pl:age:{fed}:{lift}:{sex}:{age}', function (Nutgram $bot, string $fed, string $lift, string $sex, string $age) {
+    $locale = plLocale($bot);
     $keyboard = InlineKeyboardMarkup::make();
     $row = [];
     foreach (PowerliftingRecords::weightClasses($fed)[$sex] as $weightClass) {
@@ -145,41 +172,42 @@ $bot->onCallbackQueryData('pl:age:{fed}:{lift}:{sex}:{age}', function (Nutgram $
     if ($row !== []) {
         $keyboard->addRow(...$row);
     }
-    $keyboard->addRow(InlineKeyboardButton::make('« Назад', callback_data: "pl:sex:{$fed}:{$lift}:{$sex}"));
+    $keyboard->addRow(InlineKeyboardButton::make(__('bot.back', [], $locale), callback_data: "pl:sex:{$fed}:{$lift}:{$sex}"));
 
     $bot->answerCallbackQuery();
     $bot->editMessageText(
-        text: '🏋️ '.PowerliftingRecords::federations()[$fed].' — '.PowerliftingRecords::lifts()[$lift]
-            .' — '.PowerliftingRecords::sexes()[$sex].' — '.PowerliftingRecords::ageGroups()[$age]
-            ."\n\nОбери вагову категорію (кг):",
+        text: '🏋️ '.PowerliftingRecords::federations($locale)[$fed].' — '.PowerliftingRecords::lifts($locale)[$lift]
+            .' — '.PowerliftingRecords::sexes($locale)[$sex].' — '.PowerliftingRecords::ageGroups($locale)[$age]
+            ."\n\n".__('bot.choose_weight', [], $locale),
         reply_markup: $keyboard,
     );
 });
 
 // Крок 6: вагова категорія обрана -> показ топ-5 результатів у категорії
 $bot->onCallbackQueryData('pl:wc:{fed}:{lift}:{sex}:{age}:{wc}', function (Nutgram $bot, string $fed, string $lift, string $sex, string $age, string $wc) {
+    $locale = plLocale($bot);
     $top5 = PowerliftingRecords::topRecords($fed, $lift, $sex, $age, $wc);
 
     $keyboard = InlineKeyboardMarkup::make()
-        ->addRow(InlineKeyboardButton::make('« Назад', callback_data: "pl:age:{$fed}:{$lift}:{$sex}:{$age}"));
+        ->addRow(InlineKeyboardButton::make(__('bot.back', [], $locale), callback_data: "pl:age:{$fed}:{$lift}:{$sex}:{$age}"));
 
     $header = sprintf(
-        "🏋️ <b>%s</b>\n%s, %s, %s, до %s кг\n",
-        PowerliftingRecords::federations()[$fed],
-        PowerliftingRecords::lifts()[$lift],
-        PowerliftingRecords::sexes()[$sex],
-        PowerliftingRecords::ageGroups()[$age],
-        $wc,
+        "🏋️ <b>%s</b>\n%s, %s, %s, %s\n",
+        PowerliftingRecords::federations($locale)[$fed],
+        PowerliftingRecords::lifts($locale)[$lift],
+        PowerliftingRecords::sexes($locale)[$sex],
+        PowerliftingRecords::ageGroups($locale)[$age],
+        __('bot.up_to_kg', ['wc' => $wc], $locale),
     );
 
     if ($top5 === []) {
-        $body = "\nДані уточнюються — в архіві немає підтверджених виступів для цієї категорії.";
+        $body = "\n".__('bot.data_pending', [], $locale);
     } else {
         $medals = ['🥇', '🥈', '🥉', '4.', '5.'];
-        $lines = ["\n<b>Топ-5:</b>"];
+        $lines = ["\n<b>".__('bot.top5_title', [], $locale).'</b>'];
         foreach ($top5 as $i => $entry) {
             $medal = $medals[$i] ?? ($entry['rank'].'.');
-            $lines[] = "{$medal} {$entry['weight_kg']} кг — {$entry['athlete']} ({$entry['date']})";
+            $lines[] = "{$medal} {$entry['weight_kg']} ".__('bot.kg', [], $locale)." — {$entry['athlete']} ({$entry['date']})";
         }
         $body = implode("\n", $lines);
     }
@@ -194,9 +222,10 @@ $bot->onCallbackQueryData('pl:wc:{fed}:{lift}:{sex}:{age}:{wc}', function (Nutgr
 
 // Кнопка "Назад" з екрана вибору федерації -> повернення до початкового списку федерацій
 $bot->onCallbackQueryData('pl:back:fed', function (Nutgram $bot) {
+    $locale = plLocale($bot);
     $bot->answerCallbackQuery();
     $bot->editMessageText(
-        text: '🏋️ Обери федерацію:',
-        reply_markup: plFederationKeyboard(),
+        text: __('bot.choose_federation', [], $locale),
+        reply_markup: plFederationKeyboard($locale),
     );
 });

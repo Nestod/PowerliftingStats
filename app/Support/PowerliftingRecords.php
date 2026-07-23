@@ -26,49 +26,24 @@ class PowerliftingRecords
         ];
     }
 
-    public static function lifts(): array
+    public static function lifts(string $locale = 'uk'): array
     {
-        return [
-            'bench' => 'Жим лежачи',
-            'deadlift' => 'Станова тяга',
-            'total3' => 'Троєборство',
-            'total2' => 'Двоборство',
-        ];
+        return trans('bot.lifts', [], $locale);
     }
 
-    public static function sexes(): array
+    public static function sexes(string $locale = 'uk'): array
     {
-        return [
-            'men' => 'Чоловіки',
-            'women' => 'Жінки',
-        ];
+        return trans('bot.sexes', [], $locale);
     }
 
-    public static function federations(): array
+    public static function federations(string $locale = 'uk'): array
     {
-        return [
-            'ipf' => 'IPF',
-            'wrpf' => 'WRPF',
-            'wpcgpc' => 'WPC/GPC',
-            'krawa' => 'WPF-KRAWA (Україна)',
-            'wpa' => 'WPA',
-            'wuap' => 'WUAP',
-        ];
+        return trans('bot.federations', [], $locale);
     }
 
-    public static function ageGroups(): array
+    public static function ageGroups(string $locale = 'uk'): array
     {
-        return [
-            'subjuniors' => 'Субюніори (14-18)',
-            'juniors' => 'Юніори (19-23)',
-            'seniors' => 'Сеніори (24-34)',
-            'open' => 'Open',
-            'submasters' => 'Submasters (35-39)',
-            'veterans1' => 'Ветерани 1 (40+)',
-            'veterans2' => 'Ветерани 2 (50+)',
-            'veterans3' => 'Ветерани 3 (60+)',
-            'veterans4' => 'Ветерани 4 (70+)',
-        ];
+        return trans('bot.age_groups', [], $locale);
     }
 
     /**

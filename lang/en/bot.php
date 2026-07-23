@@ -16,6 +16,7 @@ return [
     'current_record' => 'current',
     'data_pending' => 'Data pending — no confirmed performances in the archive for this category.',
     'up_to_kg' => 'up to :wc kg',
+    'kg' => 'kg',
 
     'lifts' => [
         'bench' => 'Bench Press',
